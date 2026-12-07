@@ -1,4 +1,4 @@
-use crate::infra::schemas::{AppError, Validate};
+use crate::infra::schemas::{AppError, Validate, check_money, clean_name};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -11,7 +11,8 @@ pub struct NewHolding {
 impl Validate for NewHolding {
     fn validate(&mut self) -> Result<(), AppError> {
         clean_name(&mut self.name)?;
-        check_value(self.value)
+        check_money("value", self.value, 0)?;
+        check_change(self.change)
     }
 }
 
@@ -25,24 +26,17 @@ pub struct HoldingPatch {
 impl Validate for HoldingPatch {
     fn validate(&mut self) -> Result<(), AppError> {
         self.name.as_mut().map(clean_name).transpose()?;
-        self.value.map(check_value).transpose()?;
+        self.value
+            .map(|value| check_money("value", value, 0))
+            .transpose()?;
+        self.change.map(check_change).transpose()?;
         Ok(())
     }
 }
 
-fn clean_name(name: &mut String) -> Result<(), AppError> {
-    *name = name.trim().to_string();
-    if name.is_empty() || name.contains('\0') {
-        return Err(AppError::BadRequest("name must not be empty".to_string()));
-    }
-    Ok(())
-}
-
-fn check_value(value: i64) -> Result<(), AppError> {
-    if value < 0 {
-        return Err(AppError::BadRequest(
-            "value must not be negative".to_string(),
-        ));
+fn check_change(change: f64) -> Result<(), AppError> {
+    if !(-1e9..=1e9).contains(&change) {
+        return Err(AppError::BadRequest("change is out of range".to_string()));
     }
     Ok(())
 }

@@ -1,4 +1,4 @@
-use crate::infra::schemas::{AppError, Validate};
+use crate::infra::schemas::{AppError, Validate, check_money, clean_name};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -10,8 +10,8 @@ pub struct MemberInput {
 
 impl Validate for MemberInput {
     fn validate(&mut self) -> Result<(), AppError> {
-        self.name = self.name.trim().to_string();
-        check(Some(&self.name), Some(self.income), Some(self.expenses))
+        clean_name(&mut self.name)?;
+        check(Some(self.income), Some(self.expenses))
     }
 }
 
@@ -24,19 +24,18 @@ pub struct MemberPatch {
 
 impl Validate for MemberPatch {
     fn validate(&mut self) -> Result<(), AppError> {
-        self.name = self.name.take().map(|name| name.trim().to_string());
-        check(self.name.as_deref(), self.income, self.expenses)
+        self.name.as_mut().map(clean_name).transpose()?;
+        check(self.income, self.expenses)
     }
 }
 
-fn check(name: Option<&str>, income: Option<i64>, expenses: Option<i64>) -> Result<(), AppError> {
-    let invalid = |detail: &str| Err(AppError::BadRequest(detail.to_string()));
-    if name.is_some_and(str::is_empty) {
-        return invalid("name must not be empty");
-    }
-    if [income, expenses].into_iter().flatten().any(|v| v < 0) {
-        return invalid("income and expenses must not be negative");
-    }
+fn check(income: Option<i64>, expenses: Option<i64>) -> Result<(), AppError> {
+    income
+        .map(|value| check_money("income", value, 0))
+        .transpose()?;
+    expenses
+        .map(|value| check_money("expenses", value, 0))
+        .transpose()?;
     Ok(())
 }
 

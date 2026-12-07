@@ -1,5 +1,5 @@
 use crate::entries::enums::EntryKind;
-use crate::infra::schemas::{AppError, Validate};
+use crate::infra::schemas::{AppError, Validate, check_money, clean_name};
 use chrono::{Datelike, NaiveDate};
 use serde::Deserialize;
 
@@ -19,7 +19,7 @@ pub struct NewEntry {
 impl Validate for NewEntry {
     fn validate(&mut self) -> Result<(), AppError> {
         clean_name(&mut self.name)?;
-        check_amount(self.amount)?;
+        check_money("amount", self.amount, 1)?;
         check_due_date(self.due_date)
     }
 }
@@ -38,25 +38,12 @@ pub struct EntryPatch {
 impl Validate for EntryPatch {
     fn validate(&mut self) -> Result<(), AppError> {
         self.name.as_mut().map(clean_name).transpose()?;
-        self.amount.map(check_amount).transpose()?;
+        self.amount
+            .map(|amount| check_money("amount", amount, 1))
+            .transpose()?;
         self.due_date.map(check_due_date).transpose()?;
         Ok(())
     }
-}
-
-fn clean_name(name: &mut String) -> Result<(), AppError> {
-    *name = name.trim().to_string();
-    if name.is_empty() || name.contains('\0') {
-        return Err(AppError::BadRequest("name must not be empty".to_string()));
-    }
-    Ok(())
-}
-
-fn check_amount(amount: i64) -> Result<(), AppError> {
-    if amount <= 0 {
-        return Err(AppError::BadRequest("amount must be positive".to_string()));
-    }
-    Ok(())
 }
 
 fn check_due_date(date: NaiveDate) -> Result<(), AppError> {
