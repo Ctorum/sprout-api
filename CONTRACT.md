@@ -50,6 +50,8 @@ Source of truth for sprout-api and sprout-web. It supersedes `TODO.md` where the
   - `split` only for household; keys must be members of that workspace; percents are positive integers summing to 100.
   - `GET /goals/{id}/progress` -> Progress.
   - `POST /goals/{id}/contributions {amount>0, month?}` (default current month) -> updated Goal. Same month twice: 409. Month before start or in the future: 400.
+  - `GET /goals/{id}/contributions` -> `[{month,amount}]`, ascending by month.
+  - `PUT /goals/{id}/contributions/{month} {amount>0}` replaces that month's amount; `DELETE /goals/{id}/contributions/{month}` removes it. Both return the updated Goal; a month with no contribution is 404.
 - `/entries`: GET (all, sorted by dueDate), POST `{name,amount>0,kind,dueDate,confirmed?,settled?}`; `/entries/{id}`: PATCH, DELETE.
 - `/holdings`: GET, POST `{name,value>=0,change}`; `/holdings/{id}`: PATCH, DELETE.
 - `/accounts`: GET, POST `{name,kind,balance}`; `/accounts/{id}`: PATCH, DELETE.
