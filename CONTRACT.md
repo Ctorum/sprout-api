@@ -22,7 +22,8 @@ Source of truth for sprout-api and sprout-web. It supersedes `TODO.md` where the
 - `GET /health` -> data `{status:"ok"}` (also pings the database).
 - `GET /scopes` -> `[{id}]` for the three scopes.
 - `GET /scopes/{scope}` -> ScopeData:
-  `{netWorth, netWorthHistory:[{date,value}], income, expenses, goals:[Goal], upcoming:[Entry], holdings:[Holding], accounts:[Account], members?:[Member]}`
+  `{netWorth, netWorthHistory:[{date,value}], income, expenses, goals:[Goal], upcoming:[Entry], holdings:[Holding], accounts:[Account], members?:[Member], cashCycle?:CashCycle}`
+  - `cashCycle` only for company, and only once configured.
   - `members` only for household. `netWorth` = latest snapshot value, 0 if none.
   - `upcoming` = unsettled entries sorted by dueDate, overdue ones included (negative inDays).
 
@@ -43,6 +44,7 @@ Source of truth for sprout-api and sprout-web. It supersedes `TODO.md` where the
 - Entry `{id,name,amount,kind:"debt"|"credit"|"invest",dueDate,inDays,confirmed,settled}`
 - Holding `{id,name,value,change}`
 - Account `{id,name,kind:"checking"|"savings"|"cash"|"card",balance}` (card balance may be negative)
+- CashCycle `{receivableDays,payableDays,gapDays,cashNeeded}` — days until customers pay the company and until it pays suppliers; gapDays = receivableDays - payableDays (may be negative); cashNeeded = ceil(max(gapDays,0) * monthly expenses / 30), an estimate.
 - Member `{id,name,income,expenses,surplus,put}` — surplus = income - expenses; put = sum over unfinished goals of monthlyNeeded * split[member]/100, rounded.
 
 ## Writes (all under `/scopes/{scope}`)
@@ -54,6 +56,7 @@ Source of truth for sprout-api and sprout-web. It supersedes `TODO.md` where the
 - `/holdings`: GET, POST `{name,value>=0,change}`; `/holdings/{id}`: PATCH, DELETE.
 - `/accounts`: GET, POST `{name,kind,balance}`; `/accounts/{id}`: PATCH, DELETE.
 - `PATCH /cashflow {income?>=0,expenses?>=0}` -> `{income,expenses}`.
+- `PATCH /cash-cycle {receivableDays?,payableDays?}` (integers 0..365; company only, other scopes 404) -> CashCycle. While unset both are required (400); afterwards an absent field is unchanged.
 - `GET /networth` -> `[{date,value}]`; `POST /networth/snapshots {value,date?}` (default today, upsert per date).
 - `/members` (household only, other scopes 404): GET, POST `{name,income>=0,expenses>=0}`; `/members/{id}`: PATCH, DELETE. Deleting a member removes them from goal splits (a split left not summing to 100 is cleared). The workspace owner can delete a member linked to another user (403 for anyone else): that user's household goes back to their own workspace, the member row is deleted and the invite code is rotated. The owner's row and your own row cannot be deleted (409).
   - The `/members` responses add `linked` (has a user account) and `isYou` to Member. `ScopeData.members` does not carry them.
@@ -66,8 +69,8 @@ Source of truth for sprout-api and sprout-web. It supersedes `TODO.md` where the
 - `GET /scopes/{scope}/flow` -> 4 windows `[{from,to,confirmedIn,expectedIn,out}]` for days 0-7, 8-14, 15-21, 22-30. Unsettled only; overdue counts in the first window. credit confirmed -> confirmedIn, unconfirmed -> expectedIn; debt and invest -> out.
 
 ## Environment
-- API: `DATABASE_URL`, `JWT_SECRET` (>= 32 chars, refuse to boot otherwise), `PORT` (default 8080), `CORS_ORIGIN` (comma separated, default `http://localhost:3000`), `SEED_DEMO` (`true` creates `demo@sprout.local` / `sprout-demo` with the data from sprout-web's `app/[lang]/data.ts`, names in Portuguese from `dictionaries/pt.json`, dates relative to today so the last history month is the previous month; idempotent).
+- API: `DATABASE_URL`, `JWT_SECRET` (>= 32 chars, refuse to boot otherwise), `PORT` (default 8080), `CORS_ORIGIN` (comma separated, default `http://localhost:3000`), `SEED_DEMO` (`true` creates `demo@sprout.local` / `sprout-demo` with the data from sprout-web's `app/[lang]/data.ts`, names in Portuguese from `dictionaries/pt.json`, dates relative to today so the last history month is the previous month; idempotent). The demo company also has receivableDays 45 and payableDays 15.
 - Web: `NEXT_PUBLIC_API_URL` (default `http://localhost:8080`).
 
 ## Out of scope
-cashCycle (never defined), pagination, OpenAPI, Docker/deploy.
+pagination, OpenAPI, Docker/deploy.

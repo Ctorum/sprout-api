@@ -173,6 +173,14 @@ pub async fn seed_demo(db: &PgPool) -> Result<(), AppError> {
         .await?;
         seed_workspace(&mut tx, &workspace_id, demo).await?;
     }
+    sqlx::query(
+        "UPDATE workspaces SET receivable_days = 45, payable_days = 15
+         WHERE owner_id = $1 AND scope = $2",
+    )
+    .bind(&user.id)
+    .bind(Scope::Company.as_str())
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     tracing::info!("demo account seeded");
     Ok(())

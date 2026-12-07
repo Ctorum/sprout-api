@@ -48,6 +48,13 @@ impl Workspace {
             _ => Err(AppError::NotFound),
         }
     }
+
+    pub fn require_company(&self) -> Result<(), AppError> {
+        match self.scope {
+            Scope::Company => Ok(()),
+            _ => Err(AppError::NotFound),
+        }
+    }
 }
 
 impl FromRequestParts<AppState> for Workspace {
