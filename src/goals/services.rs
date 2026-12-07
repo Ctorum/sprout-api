@@ -1,4 +1,4 @@
-use crate::goals::models::Goal;
+use crate::goals::models::{Contribution, Goal};
 use crate::goals::progress;
 use crate::goals::schemas::{ContributionInput, CreateGoalInput, UpdateGoalInput};
 use crate::infra::models::{
@@ -134,6 +134,66 @@ pub async fn contribute(
     .execute(&mut *tx)
     .await
     .map_err(AppError::on_unique("this month already has a contribution"))?;
+    tx.commit().await?;
+    get(db, workspace_id, goal_id).await
+}
+
+pub async fn contributions(
+    db: &PgPool,
+    workspace_id: &str,
+    goal_id: &str,
+) -> Result<Vec<Contribution>, AppError> {
+    get(db, workspace_id, goal_id).await?;
+    let contributions = sqlx::query_as(
+        "SELECT month, amount FROM goal_contributions
+         WHERE goal_id = $1 AND workspace_id = $2 ORDER BY month",
+    )
+    .bind(goal_id)
+    .bind(workspace_id)
+    .fetch_all(db)
+    .await?;
+    Ok(contributions)
+}
+
+pub async fn replace_contribution(
+    db: &PgPool,
+    workspace_id: &str,
+    goal_id: &str,
+    month: &str,
+    amount: i64,
+) -> Result<Goal, AppError> {
+    let mut tx = db.begin().await?;
+    lock(&mut tx, workspace_id, goal_id).await?;
+    let updated =
+        sqlx::query("UPDATE goal_contributions SET amount = $3 WHERE goal_id = $1 AND month = $2")
+            .bind(goal_id)
+            .bind(month)
+            .bind(amount)
+            .execute(&mut *tx)
+            .await?;
+    if updated.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
+    tx.commit().await?;
+    get(db, workspace_id, goal_id).await
+}
+
+pub async fn delete_contribution(
+    db: &PgPool,
+    workspace_id: &str,
+    goal_id: &str,
+    month: &str,
+) -> Result<Goal, AppError> {
+    let mut tx = db.begin().await?;
+    lock(&mut tx, workspace_id, goal_id).await?;
+    let deleted = sqlx::query("DELETE FROM goal_contributions WHERE goal_id = $1 AND month = $2")
+        .bind(goal_id)
+        .bind(month)
+        .execute(&mut *tx)
+        .await?;
+    if deleted.rows_affected() == 0 {
+        return Err(AppError::NotFound);
+    }
     tx.commit().await?;
     get(db, workspace_id, goal_id).await
 }

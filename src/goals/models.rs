@@ -14,3 +14,9 @@ pub struct Goal {
     pub split: Option<BTreeMap<String, i32>>,
     pub progress: Progress,
 }
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Contribution {
+    pub month: String,
+    pub amount: i64,
+}

@@ -59,6 +59,17 @@ impl Validate for ContributionInput {
     }
 }
 
+#[derive(Deserialize)]
+pub struct AmountInput {
+    pub amount: i64,
+}
+
+impl Validate for AmountInput {
+    fn validate(&mut self) -> Result<(), AppError> {
+        check_money("amount", self.amount, 1)
+    }
+}
+
 fn invalid(detail: impl Into<String>) -> Result<(), AppError> {
     Err(AppError::BadRequest(detail.into()))
 }

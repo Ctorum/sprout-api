@@ -20,7 +20,13 @@ pub struct AppState {
 pub fn app(state: AppState) -> Router {
     let cors = CorsLayer::new()
         .allow_origin(state.settings.cors_origins.clone())
-        .allow_methods([Method::GET, Method::POST, Method::PATCH, Method::DELETE])
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+        ])
         .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]);
 
     Router::new()
