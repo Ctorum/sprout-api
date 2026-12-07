@@ -54,3 +54,27 @@ pub async fn send(
     let json = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     (status, json)
 }
+
+pub struct TestUser {
+    pub token: String,
+    pub id: String,
+}
+
+pub async fn register(app: &Router, email: &str) -> TestUser {
+    let body = serde_json::json!({"name": "Test", "email": email, "password": "password123"});
+    let (status, body) = send(app, Method::POST, "/auth/register", None, Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    TestUser {
+        token: body["data"]["token"].as_str().unwrap().to_string(),
+        id: body["data"]["user"]["id"].as_str().unwrap().to_string(),
+    }
+}
+
+pub async fn workspace_id(db: &PgPool, user: &TestUser, scope: &str) -> String {
+    sqlx::query_scalar("SELECT workspace_id FROM memberships WHERE user_id = $1 AND scope = $2")
+        .bind(&user.id)
+        .bind(scope)
+        .fetch_one(db)
+        .await
+        .unwrap()
+}

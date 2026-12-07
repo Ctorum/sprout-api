@@ -20,7 +20,11 @@ Put the generated value in `JWT_SECRET`. The database must exist; migrations are
 | `JWT_SECRET` | required | at least 32 characters, otherwise the API refuses to boot |
 | `PORT` | `8080` | listen port |
 | `CORS_ORIGIN` | `http://localhost:3000` | comma separated allowed origins |
-| `SEED_DEMO` | `false` | `true` creates the demo account |
+| `SEED_DEMO` | `false` | `true` creates `demo@sprout.local` / `sprout-demo` with sample data. The password is public, so never enable it in production |
+
+## Authentication
+
+`POST /auth/register` and `POST /auth/login` return a JWT valid for 30 days. Send it as `Authorization: Bearer <token>`. Handlers under `/scopes/{scope}` take the `Workspace` extractor and filter every query by `workspace.id`.
 
 ## Test
 
@@ -39,7 +43,7 @@ src/main.rs        boot
 src/routes.rs      AppState, app(), /health, CORS
 src/settings.rs    environment
 src/infra/         pool, ids and months, response envelope, AppError, ValidJson
-src/auth/          Workspace extractor
+src/auth/          register, login, me, AuthUser and Workspace extractors
 src/scopes/        /scopes and the ScopeData aggregate, cashflow and net worth reads
 src/goals/         goals and progress
 src/entries/       entries
@@ -47,6 +51,8 @@ src/holdings/      holdings
 src/accounts/      accounts
 src/household/     members
 src/planning/      plan and flow
+src/seed.rs        demo data
+tests/common/      shared test helpers
 ```
 
 A domain holds `models.rs`, `enums.rs`, `schemas.rs` (inputs implementing `Validate`), `services.rs` (queries) and `routes.rs` (handlers and router).

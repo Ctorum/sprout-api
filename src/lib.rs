@@ -8,6 +8,7 @@ pub mod infra;
 pub mod planning;
 pub mod routes;
 pub mod scopes;
+pub mod seed;
 pub mod settings;
 
 pub use routes::{AppState, app};

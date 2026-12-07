@@ -1,6 +1,6 @@
 use crate::infra::schemas::{ApiResponse, AppError, AppResult};
 use crate::settings::Settings;
-use crate::{accounts, entries, goals, holdings, household, planning, scopes};
+use crate::{accounts, auth, entries, goals, holdings, household, planning, scopes};
 use axum::Router;
 use axum::extract::State;
 use axum::http::{Method, header};
@@ -25,6 +25,7 @@ pub fn app(state: AppState) -> Router {
 
     Router::new()
         .route("/health", get(health))
+        .merge(auth::routes::router())
         .merge(scopes::routes::router())
         .merge(goals::routes::router())
         .merge(entries::routes::router())

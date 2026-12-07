@@ -1,5 +1,5 @@
 use crate::AppState;
-use crate::auth::extractors::Workspace;
+use crate::auth::extractors::{AuthUser, Workspace};
 use crate::infra::schemas::{ApiResponse, AppResult};
 use crate::scopes::enums::Scope;
 use crate::scopes::schemas::{ScopeData, ScopeSummary};
@@ -14,7 +14,7 @@ pub fn router() -> Router<AppState> {
         .route("/scopes/{scope}", get(show))
 }
 
-async fn list() -> AppResult<Vec<ScopeSummary>> {
+async fn list(_: AuthUser) -> AppResult<Vec<ScopeSummary>> {
     let scopes = Scope::ALL.map(|id| ScopeSummary { id }).into();
     Ok(ApiResponse::ok("Scopes retrieved", scopes))
 }
