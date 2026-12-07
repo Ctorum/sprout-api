@@ -4,7 +4,7 @@ use crate::goals::models::Goal;
 use crate::holdings::models::Holding;
 use crate::household::models::Member;
 use crate::infra::models::today;
-use crate::infra::schemas::{AppError, Validate};
+use crate::infra::schemas::{AppError, MAX_MONEY, Validate, check_money};
 use crate::scopes::enums::Scope;
 use crate::scopes::models::NetWorthSnapshot;
 use chrono::{Datelike, NaiveDate};
@@ -38,15 +38,12 @@ pub struct CashflowPatch {
 
 impl Validate for CashflowPatch {
     fn validate(&mut self) -> Result<(), AppError> {
-        if [self.income, self.expenses]
-            .into_iter()
-            .flatten()
-            .any(|value| value < 0)
-        {
-            return Err(AppError::BadRequest(
-                "income and expenses must not be negative".to_string(),
-            ));
-        }
+        self.income
+            .map(|value| check_money("income", value, 0))
+            .transpose()?;
+        self.expenses
+            .map(|value| check_money("expenses", value, 0))
+            .transpose()?;
         Ok(())
     }
 }
@@ -59,9 +56,11 @@ pub struct SnapshotInput {
 
 impl Validate for SnapshotInput {
     fn validate(&mut self) -> Result<(), AppError> {
+        check_money("value", self.value, -MAX_MONEY)?;
+        let latest = today().succ_opt().unwrap_or_else(today);
         if self
             .date
-            .is_some_and(|date| date.year() < 1900 || date > today())
+            .is_some_and(|date| date.year() < 1900 || date > latest)
         {
             return Err(AppError::BadRequest("date is out of range".to_string()));
         }
