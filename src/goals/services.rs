@@ -1,8 +1,11 @@
 use crate::goals::models::Goal;
 use crate::goals::progress;
-use crate::infra::models::{current_month_index, month_index};
+use crate::goals::schemas::{ContributionInput, CreateGoalInput, UpdateGoalInput};
+use crate::infra::models::{
+    PREFIX_CONTRIBUTION, PREFIX_GOAL, current_month_index, month_from_index, month_index, new_id,
+};
 use crate::infra::schemas::AppError;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use std::collections::{BTreeMap, HashMap};
 
 #[derive(sqlx::FromRow)]
@@ -15,22 +18,205 @@ struct GoalRow {
 }
 
 pub async fn list(db: &PgPool, workspace_id: &str) -> Result<Vec<Goal>, AppError> {
+    fetch(db, workspace_id, None).await
+}
+
+pub async fn get(db: &PgPool, workspace_id: &str, goal_id: &str) -> Result<Goal, AppError> {
+    fetch(db, workspace_id, Some(goal_id))
+        .await?
+        .pop()
+        .ok_or(AppError::NotFound)
+}
+
+pub async fn create(
+    db: &PgPool,
+    workspace_id: &str,
+    input: CreateGoalInput,
+) -> Result<Goal, AppError> {
+    let id = new_id(PREFIX_GOAL);
+    let mut tx = db.begin().await?;
+    sqlx::query(
+        "INSERT INTO goals (id, workspace_id, name, target, months, start_month)
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(&id)
+    .bind(workspace_id)
+    .bind(input.name)
+    .bind(input.target)
+    .bind(input.months)
+    .bind(input.start)
+    .execute(&mut *tx)
+    .await?;
+    if let Some(split) = input.split {
+        replace_split(&mut tx, workspace_id, &id, &split).await?;
+    }
+    tx.commit().await?;
+    get(db, workspace_id, &id).await
+}
+
+pub async fn update(
+    db: &PgPool,
+    workspace_id: &str,
+    goal_id: &str,
+    input: UpdateGoalInput,
+) -> Result<Goal, AppError> {
+    let mut tx = db.begin().await?;
+    lock(&mut tx, workspace_id, goal_id).await?;
+    if let Some(start) = &input.start {
+        let stranded: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM goal_contributions WHERE goal_id = $1 AND month < $2)",
+        )
+        .bind(goal_id)
+        .bind(start)
+        .fetch_one(&mut *tx)
+        .await?;
+        if stranded {
+            return Err(AppError::BadRequest(
+                "start must not be after the first contribution month".to_string(),
+            ));
+        }
+    }
+    sqlx::query(
+        "UPDATE goals SET name = COALESCE($2, name), target = COALESCE($3, target),
+             months = COALESCE($4, months), start_month = COALESCE($5, start_month)
+         WHERE id = $1",
+    )
+    .bind(goal_id)
+    .bind(input.name)
+    .bind(input.target)
+    .bind(input.months)
+    .bind(input.start)
+    .execute(&mut *tx)
+    .await?;
+    if let Some(split) = input.split {
+        replace_split(&mut tx, workspace_id, goal_id, &split).await?;
+    }
+    tx.commit().await?;
+    get(db, workspace_id, goal_id).await
+}
+
+pub async fn delete(db: &PgPool, workspace_id: &str, goal_id: &str) -> Result<(), AppError> {
+    let deleted = sqlx::query("DELETE FROM goals WHERE id = $1 AND workspace_id = $2")
+        .bind(goal_id)
+        .bind(workspace_id)
+        .execute(db)
+        .await?;
+    match deleted.rows_affected() {
+        0 => Err(AppError::NotFound),
+        _ => Ok(()),
+    }
+}
+
+pub async fn contribute(
+    db: &PgPool,
+    workspace_id: &str,
+    goal_id: &str,
+    input: ContributionInput,
+) -> Result<Goal, AppError> {
+    let mut tx = db.begin().await?;
+    let start = lock(&mut tx, workspace_id, goal_id).await?;
+    let current = month_from_index(current_month_index());
+    let month = input.month.unwrap_or_else(|| current.clone());
+    if month < start || month > current {
+        return Err(AppError::BadRequest(
+            "month must be between the goal start and the current month".to_string(),
+        ));
+    }
+    sqlx::query(
+        "INSERT INTO goal_contributions (id, workspace_id, goal_id, month, amount)
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(new_id(PREFIX_CONTRIBUTION))
+    .bind(workspace_id)
+    .bind(goal_id)
+    .bind(month)
+    .bind(input.amount)
+    .execute(&mut *tx)
+    .await
+    .map_err(AppError::on_unique("this month already has a contribution"))?;
+    tx.commit().await?;
+    get(db, workspace_id, goal_id).await
+}
+
+async fn lock(
+    tx: &mut PgConnection,
+    workspace_id: &str,
+    goal_id: &str,
+) -> Result<String, AppError> {
+    sqlx::query_scalar(
+        "SELECT start_month FROM goals WHERE id = $1 AND workspace_id = $2 FOR UPDATE",
+    )
+    .bind(goal_id)
+    .bind(workspace_id)
+    .fetch_optional(tx)
+    .await?
+    .ok_or(AppError::NotFound)
+}
+
+async fn replace_split(
+    tx: &mut PgConnection,
+    workspace_id: &str,
+    goal_id: &str,
+    split: &BTreeMap<String, i32>,
+) -> Result<(), AppError> {
+    let member_ids: Vec<String> = split.keys().cloned().collect();
+    let found =
+        sqlx::query("SELECT id FROM members WHERE workspace_id = $1 AND id = ANY($2) FOR SHARE")
+            .bind(workspace_id)
+            .bind(member_ids)
+            .fetch_all(&mut *tx)
+            .await?;
+    if found.len() != split.len() {
+        return Err(AppError::BadRequest(
+            "split keys must be members of this household".to_string(),
+        ));
+    }
+    sqlx::query("DELETE FROM goal_splits WHERE goal_id = $1")
+        .bind(goal_id)
+        .execute(&mut *tx)
+        .await?;
+    for (member_id, percent) in split {
+        sqlx::query(
+            "INSERT INTO goal_splits (goal_id, member_id, workspace_id, percent)
+             VALUES ($1, $2, $3, $4)",
+        )
+        .bind(goal_id)
+        .bind(member_id)
+        .bind(workspace_id)
+        .bind(percent)
+        .execute(&mut *tx)
+        .await?;
+    }
+    Ok(())
+}
+
+async fn fetch(
+    db: &PgPool,
+    workspace_id: &str,
+    goal_id: Option<&str>,
+) -> Result<Vec<Goal>, AppError> {
     let rows: Vec<GoalRow> = sqlx::query_as(
-        "SELECT id, name, target, months, start_month FROM goals WHERE workspace_id = $1 ORDER BY id",
+        "SELECT id, name, target, months, start_month FROM goals
+         WHERE workspace_id = $1 AND ($2::text IS NULL OR id = $2) ORDER BY id",
     )
     .bind(workspace_id)
+    .bind(goal_id)
     .fetch_all(db)
     .await?;
     let contributions: Vec<(String, String, i64)> = sqlx::query_as(
-        "SELECT goal_id, month, amount FROM goal_contributions WHERE workspace_id = $1 ORDER BY month",
+        "SELECT goal_id, month, amount FROM goal_contributions
+         WHERE workspace_id = $1 AND ($2::text IS NULL OR goal_id = $2)",
     )
     .bind(workspace_id)
+    .bind(goal_id)
     .fetch_all(db)
     .await?;
     let splits: Vec<(String, String, i32)> = sqlx::query_as(
-        "SELECT goal_id, member_id, percent FROM goal_splits WHERE workspace_id = $1",
+        "SELECT goal_id, member_id, percent FROM goal_splits
+         WHERE workspace_id = $1 AND ($2::text IS NULL OR goal_id = $2)",
     )
     .bind(workspace_id)
+    .bind(goal_id)
     .fetch_all(db)
     .await?;
 
