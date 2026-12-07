@@ -3,7 +3,7 @@ use sprout_api::seed::seed_demo;
 use sprout_api::settings::Settings;
 use sprout_api::{AppState, app};
 use std::error::Error;
-use std::sync::Arc;
+use std::net::SocketAddr;
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
 
@@ -26,10 +26,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let listener = TcpListener::bind(("0.0.0.0", settings.port)).await?;
     tracing::info!("listening on {}", listener.local_addr()?);
 
-    let state = AppState {
-        db,
-        settings: Arc::new(settings),
-    };
-    axum::serve(listener, app(state)).await?;
+    let service =
+        app(AppState::new(db, settings)).into_make_service_with_connect_info::<SocketAddr>();
+    axum::serve(listener, service).await?;
     Ok(())
 }

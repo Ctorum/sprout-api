@@ -21,10 +21,27 @@ Put the generated value in `JWT_SECRET`. The database must exist; migrations are
 | `PORT` | `8080` | listen port |
 | `CORS_ORIGIN` | `http://localhost:3000` | comma separated allowed origins |
 | `SEED_DEMO` | `false` | `true` creates `demo@sprout.local` / `sprout-demo` with sample data. The password is public, so never enable it in production |
+| `LOGIN_MAX_ATTEMPTS` | `5` | failed logins allowed per window for one email from one address, 1 to 1000 |
+| `LOGIN_WINDOW_SECONDS` | `900` | length of that window, 1 to 86400 |
+| `TRUSTED_PROXY_HOPS` | `0` | number of reverse proxies in front of the API that append to `X-Forwarded-For`, 0 to 10. `0` ignores the header |
 
 ## Authentication
 
 `POST /auth/register` and `POST /auth/login` return a JWT valid for 30 days. Send it as `Authorization: Bearer <token>`. Handlers under `/scopes/{scope}` take the `Workspace` extractor and filter every query by `workspace.id`.
+
+## Login limit
+
+`POST /auth/login` answers 429 with `Retry-After` once an email has had `LOGIN_MAX_ATTEMPTS` failed logins from one address within `LOGIN_WINDOW_SECONDS`, or once an address has had ten times that many across all emails. An attempt is counted before the password is checked, so parallel requests cannot exceed the limit. A successful login clears the count for that email. The window starts at the first attempt and rejected requests do not extend it. IPv6 addresses are counted per /64. At most as many passwords are hashed at once as there are CPUs.
+
+Behind a reverse proxy, set `TRUSTED_PROXY_HOPS`, otherwise every client shares the proxy address and anyone can lock out an email for everyone. Setting it without such a proxy lets clients forge their address.
+
+Not covered:
+
+- counters live in memory: each instance counts on its own and a restart clears them
+- there is no per-email total, so guesses spread over many addresses get the full allowance from each; this is deliberate, as a total would let anyone lock out any account
+- at most 10000 counters are kept; past that the least used are dropped
+- clients behind one NAT share the per-address limit
+- `/auth/register` is not rate limited and still reveals whether an email is registered (409)
 
 ## Cash cycle
 

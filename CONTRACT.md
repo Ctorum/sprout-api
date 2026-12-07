@@ -5,7 +5,7 @@ Source of truth for sprout-api and sprout-web. It supersedes `TODO.md` where the
 ## General
 - Base URL `http://localhost:8080`. JSON, camelCase keys.
 - Envelope (as in tulha-api): `{ "success": bool, "message": string, "data"?: any, "detail"?: string }`. `detail` only on 4xx; never leak database errors.
-- Status: 200, 201 (create), 400, 401, 403, 404, 409, 500. DELETE returns 200 with the envelope.
+- Status: 200, 201 (create), 400, 401, 403, 404, 409, 429, 500. DELETE returns 200 with the envelope.
 - Money: integers (i64). Only `Holding.change` is a float. Months `YYYY-MM`, dates `YYYY-MM-DD`. A net worth snapshot date in the future or before 1900 is 400.
 - Scope: `personal | household | company`. Unknown scope: 404.
 - Every route except `/health`, `/auth/register`, `/auth/login` needs `Authorization: Bearer <jwt>`.
@@ -16,6 +16,7 @@ Source of truth for sprout-api and sprout-web. It supersedes `TODO.md` where the
 ## Auth
 - `POST /auth/register {name,email,password}` (password >= 8) -> 201 `{token,user:{id,email,name}}`; duplicate email 409. Creates the user's three workspaces.
 - `POST /auth/login {email,password}` -> `{token,user}`; wrong credentials 401.
+  - Too many attempts: 429 with a `Retry-After` header in seconds (listed in `Access-Control-Expose-Headers`), also for correct credentials. The limit is `LOGIN_MAX_ATTEMPTS` failed logins per email and client address in `LOGIN_WINDOW_SECONDS`, and ten times that per address.
 - `GET /auth/me` -> `{id,email,name}`.
 
 ## Reads
@@ -71,7 +72,7 @@ Source of truth for sprout-api and sprout-web. It supersedes `TODO.md` where the
 - `GET /scopes/{scope}/flow` -> 4 windows `[{from,to,confirmedIn,expectedIn,out}]` for days 0-7, 8-14, 15-21, 22-30. Unsettled only; overdue counts in the first window. credit confirmed -> confirmedIn, unconfirmed -> expectedIn; debt and invest -> out.
 
 ## Environment
-- API: `DATABASE_URL`, `JWT_SECRET` (>= 32 chars, refuse to boot otherwise), `PORT` (default 8080), `CORS_ORIGIN` (comma separated, default `http://localhost:3000`), `SEED_DEMO` (`true` creates `demo@sprout.local` / `sprout-demo` with the data from sprout-web's `app/[lang]/data.ts`, names in Portuguese from `dictionaries/pt.json`, dates relative to today so the last history month is the previous month; idempotent). The demo company also has receivableDays 45 and payableDays 15.
+- API: `DATABASE_URL`, `JWT_SECRET` (>= 32 chars, refuse to boot otherwise), `PORT` (default 8080), `CORS_ORIGIN` (comma separated, default `http://localhost:3000`), `SEED_DEMO` (`true` creates `demo@sprout.local` / `sprout-demo` with the data from sprout-web's `app/[lang]/data.ts`, names in Portuguese from `dictionaries/pt.json`, dates relative to today so the last history month is the previous month; idempotent). The demo company also has receivableDays 45 and payableDays 15. `LOGIN_MAX_ATTEMPTS` (default 5, 1..1000), `LOGIN_WINDOW_SECONDS` (default 900, 1..86400), `TRUSTED_PROXY_HOPS` (default 0, 0..10); an invalid value refuses to boot.
 - Web: `NEXT_PUBLIC_API_URL` (default `http://localhost:8080`).
 
 ## Out of scope

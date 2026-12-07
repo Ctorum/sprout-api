@@ -3,9 +3,11 @@ use crate::auth::models::User;
 use crate::auth::services::token_subject;
 use crate::infra::schemas::AppError;
 use crate::scopes::enums::Scope;
-use axum::extract::{FromRequestParts, RawPathParams};
+use axum::extract::{ConnectInfo, FromRequestParts, RawPathParams};
 use axum::http::header;
 use axum::http::request::Parts;
+use std::convert::Infallible;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 pub struct AuthUser(pub User);
 
@@ -32,6 +34,41 @@ impl FromRequestParts<AppState> for AuthUser {
             .await?
             .map(AuthUser)
             .ok_or_else(rejected)
+    }
+}
+
+pub struct ClientIp(pub IpAddr);
+
+impl FromRequestParts<AppState> for ClientIp {
+    type Rejection = Infallible;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let forwarded = (state.settings.trusted_proxy_hops as usize)
+            .checked_sub(1)
+            .and_then(|skip| {
+                parts
+                    .headers
+                    .get_all("x-forwarded-for")
+                    .iter()
+                    .rev()
+                    .flat_map(|value| value.to_str().unwrap_or_default().rsplit(','))
+                    .nth(skip)?
+                    .trim()
+                    .parse()
+                    .ok()
+            });
+        let peer = parts
+            .extensions
+            .get::<ConnectInfo<SocketAddr>>()
+            .map(|ConnectInfo(address)| address.ip());
+        Ok(Self(
+            forwarded
+                .or(peer)
+                .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED)),
+        ))
     }
 }
 

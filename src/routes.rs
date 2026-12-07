@@ -1,3 +1,4 @@
+use crate::auth::limiter::LoginLimiter;
 use crate::infra::schemas::{ApiResponse, AppError, AppResult};
 use crate::settings::Settings;
 use crate::{accounts, auth, entries, goals, holdings, household, planning, scopes};
@@ -8,6 +9,7 @@ use axum::routing::get;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::sync::Arc;
+use std::time::Duration;
 use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 
@@ -15,6 +17,21 @@ use tower_http::trace::TraceLayer;
 pub struct AppState {
     pub db: PgPool,
     pub settings: Arc<Settings>,
+    pub logins: Arc<LoginLimiter>,
+}
+
+impl AppState {
+    pub fn new(db: PgPool, settings: Settings) -> Self {
+        let logins = LoginLimiter::new(
+            settings.login_max_attempts,
+            Duration::from_secs(settings.login_window_seconds.into()),
+        );
+        Self {
+            db,
+            settings: Arc::new(settings),
+            logins: Arc::new(logins),
+        }
+    }
 }
 
 pub fn app(state: AppState) -> Router {
@@ -27,7 +44,8 @@ pub fn app(state: AppState) -> Router {
             Method::PATCH,
             Method::DELETE,
         ])
-        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE]);
+        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
+        .expose_headers([header::RETRY_AFTER]);
 
     Router::new()
         .route("/health", get(health))
