@@ -110,6 +110,20 @@ async fn members_crud_validation_and_isolation(db: PgPool) {
 }
 
 #[sqlx::test]
+async fn other_scopes_are_404_before_the_body_is_checked(db: PgPool) {
+    let app = test_app(db);
+    let ana = register(&app, "a@x.io").await;
+    for (method, uri) in [
+        (Method::POST, "/scopes/personal/members"),
+        (Method::PATCH, "/scopes/personal/members/x"),
+        (Method::POST, "/scopes/company/join"),
+    ] {
+        let (status, _) = call(&app, &ana, method, uri, Some(json!({"income": -1}))).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{uri}");
+    }
+}
+
+#[sqlx::test]
 async fn deleting_a_member_clears_only_the_splits_it_was_in(db: PgPool) {
     let app = test_app(db.clone());
     let ana = register(&app, "a@x.io").await;

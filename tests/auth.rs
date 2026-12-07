@@ -158,3 +158,13 @@ async fn demo_seed_is_idempotent_and_ends_on_the_previous_month(db: PgPool) {
     assert_eq!(data["upcoming"][0]["inDays"], json!(3));
     assert_eq!(data["holdings"].as_array().unwrap().len(), 3);
 }
+
+#[sqlx::test]
+async fn nul_in_an_email_is_a_400(db: PgPool) {
+    let app = test_app(db);
+    let input = json!({"name": "A", "email": "a\0@x.io", "password": "password123"});
+    for uri in ["/auth/register", "/auth/login"] {
+        let (status, _) = send(&app, Method::POST, uri, None, Some(input.clone())).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}");
+    }
+}

@@ -11,7 +11,7 @@ Source of truth for sprout-api and sprout-web. It supersedes `TODO.md` where the
 - Every route except `/health`, `/auth/register`, `/auth/login` needs `Authorization: Bearer <jwt>`.
 - The workspace is resolved from (authenticated user, scope) on every request, never from client input. Every query filters by it. An id from another workspace is 404.
 - PATCH: absent field means unchanged.
-- Limits: names 1..120 characters; money magnitudes up to 999999999999; `Holding.change` within ±1e9. Snapshot dates may be at most one day ahead of the server's date (timezones). A goal split is cleared by sending `{}`.
+- Limits: names 1..120 characters; money magnitudes up to 999999999999; `Holding.change` within ±1e9. Snapshot dates may be at most one day ahead of the server's date (timezones). A goal split is cleared by sending `{}`. Entry due dates and goal and contribution months must be within the years 1900..2999 (400).
 
 ## Auth
 - `POST /auth/register {name,email,password}` (password >= 8) -> 201 `{token,user:{id,email,name}}`; duplicate email 409. Creates the user's three workspaces.
