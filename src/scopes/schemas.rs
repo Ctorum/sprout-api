@@ -3,9 +3,12 @@ use crate::entries::models::Entry;
 use crate::goals::models::Goal;
 use crate::holdings::models::Holding;
 use crate::household::models::Member;
+use crate::infra::models::today;
+use crate::infra::schemas::{AppError, Validate};
 use crate::scopes::enums::Scope;
 use crate::scopes::models::NetWorthSnapshot;
-use serde::Serialize;
+use chrono::{Datelike, NaiveDate};
+use serde::{Deserialize, Serialize};
 
 #[derive(Serialize)]
 pub struct ScopeSummary {
@@ -25,4 +28,43 @@ pub struct ScopeData {
     pub accounts: Vec<Account>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub members: Option<Vec<Member>>,
+}
+
+#[derive(Deserialize)]
+pub struct CashflowPatch {
+    pub income: Option<i64>,
+    pub expenses: Option<i64>,
+}
+
+impl Validate for CashflowPatch {
+    fn validate(&mut self) -> Result<(), AppError> {
+        if [self.income, self.expenses]
+            .into_iter()
+            .flatten()
+            .any(|value| value < 0)
+        {
+            return Err(AppError::BadRequest(
+                "income and expenses must not be negative".to_string(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Deserialize)]
+pub struct SnapshotInput {
+    pub value: i64,
+    pub date: Option<NaiveDate>,
+}
+
+impl Validate for SnapshotInput {
+    fn validate(&mut self) -> Result<(), AppError> {
+        if self
+            .date
+            .is_some_and(|date| date.year() < 1900 || date > today())
+        {
+            return Err(AppError::BadRequest("date is out of range".to_string()));
+        }
+        Ok(())
+    }
 }
