@@ -39,17 +39,18 @@ async fn snapshots_upsert_per_date_and_stay_in_their_workspace(db: PgPool) {
     let bia = register(&app, "b@x.io").await;
     let token = Some(&*ana.token);
 
+    let day = today();
     for input in [
-        json!({"value": 5}),
+        json!({"value": 5, "date": day}),
         json!({"value": 1, "date": "2025-01-31"}),
-        json!({"value": -7}),
+        json!({"value": -7, "date": day}),
     ] {
         let (status, _) = send(&app, Method::POST, SNAPSHOTS, token, Some(input)).await;
         assert_eq!(status, StatusCode::CREATED);
     }
     for bad in [
         json!({}),
-        json!({"value": 1, "date": today() + chrono::Days::new(2)}),
+        json!({"value": 1, "date": today() + chrono::Days::new(3)}),
         json!({"value": 1, "date": "2025-02-30"}),
         json!({"value": 1, "date": "+200000-01-01"}),
     ] {
@@ -60,8 +61,17 @@ async fn snapshots_upsert_per_date_and_stay_in_their_workspace(db: PgPool) {
     let (_, body) = send(&app, Method::GET, NETWORTH, token, None).await;
     assert_eq!(
         body["data"],
-        json!([{"date": "2025-01-31", "value": 1}, {"date": today(), "value": -7}])
+        json!([{"date": "2025-01-31", "value": 1}, {"date": day, "value": -7}])
     );
     let (_, body) = send(&app, Method::GET, NETWORTH, Some(&bia.token), None).await;
     assert_eq!(body["data"], json!([]));
+
+    let before = today();
+    let input = json!({"value": 3});
+    let (_, body) = send(&app, Method::POST, SNAPSHOTS, token, Some(input)).await;
+    let dated = &body["data"]["date"];
+    assert!(
+        *dated == json!(before) || *dated == json!(today()),
+        "{body}"
+    );
 }

@@ -95,6 +95,8 @@ async fn crud_contributions_and_start_guard(db: PgPool) {
 
 #[sqlx::test]
 async fn contributions_can_be_listed_corrected_and_deleted(db: PgPool) {
+    let now = current_month_index();
+    let month = |offset| month_from_index(now + offset);
     let app = test_app(db);
     let user = register(&app, "a@x.io").await;
     let token = Some(user.token.as_str());
