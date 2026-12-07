@@ -49,6 +49,7 @@ async fn snapshots_upsert_per_date_and_stay_in_their_workspace(db: PgPool) {
     }
     for bad in [
         json!({}),
+        json!({"value": 1, "date": today().succ_opt().unwrap()}),
         json!({"value": 1, "date": "2025-02-30"}),
         json!({"value": 1, "date": "+200000-01-01"}),
     ] {

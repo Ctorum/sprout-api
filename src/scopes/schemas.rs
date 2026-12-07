@@ -3,6 +3,7 @@ use crate::entries::models::Entry;
 use crate::goals::models::Goal;
 use crate::holdings::models::Holding;
 use crate::household::models::Member;
+use crate::infra::models::today;
 use crate::infra::schemas::{AppError, Validate};
 use crate::scopes::enums::Scope;
 use crate::scopes::models::NetWorthSnapshot;
@@ -60,7 +61,7 @@ impl Validate for SnapshotInput {
     fn validate(&mut self) -> Result<(), AppError> {
         if self
             .date
-            .is_some_and(|date| !(1900..3000).contains(&date.year()))
+            .is_some_and(|date| date.year() < 1900 || date > today())
         {
             return Err(AppError::BadRequest("date is out of range".to_string()));
         }

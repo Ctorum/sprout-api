@@ -6,7 +6,7 @@ Source of truth for sprout-api and sprout-web. It supersedes `TODO.md` where the
 - Base URL `http://localhost:8080`. JSON, camelCase keys.
 - Envelope (as in tulha-api): `{ "success": bool, "message": string, "data"?: any, "detail"?: string }`. `detail` only on 4xx; never leak database errors.
 - Status: 200, 201 (create), 400, 401, 403, 404, 409, 500. DELETE returns 200 with the envelope.
-- Money: integers (i64). Only `Holding.change` is a float. Months `YYYY-MM`, dates `YYYY-MM-DD`.
+- Money: integers (i64). Only `Holding.change` is a float. Months `YYYY-MM`, dates `YYYY-MM-DD`. A net worth snapshot date in the future or before 1900 is 400.
 - Scope: `personal | household | company`. Unknown scope: 404.
 - Every route except `/health`, `/auth/register`, `/auth/login` needs `Authorization: Bearer <jwt>`.
 - The workspace is resolved from (authenticated user, scope) on every request, never from client input. Every query filters by it. An id from another workspace is 404.
