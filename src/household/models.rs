@@ -10,3 +10,7 @@ pub struct Member {
     #[sqlx(default)]
     pub put: i64,
 }
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Invite {
+    pub code: String,
+}
