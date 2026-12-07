@@ -16,7 +16,7 @@ Put the generated value in `JWT_SECRET`. The database must exist; migrations are
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `DATABASE_URL` | required | PostgreSQL connection URL |
+| `DATABASE_URL` | required | PostgreSQL connection URL. TLS is supported: `?sslmode=require` encrypts, `?sslmode=verify-full` also checks the certificate against public roots (add `sslrootcert=<file>` for a private CA) |
 | `JWT_SECRET` | required | at least 32 characters, otherwise the API refuses to boot |
 | `PORT` | `8080` | listen port |
 | `CORS_ORIGIN` | `http://localhost:3000` | comma separated allowed origins |
