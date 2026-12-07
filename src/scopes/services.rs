@@ -1,7 +1,8 @@
+use crate::infra::models::{PREFIX_SNAPSHOT, new_id, today};
 use crate::infra::schemas::AppError;
 use crate::scopes::enums::Scope;
 use crate::scopes::models::{Cashflow, NetWorthSnapshot};
-use crate::scopes::schemas::ScopeData;
+use crate::scopes::schemas::{CashflowPatch, ScopeData, SnapshotInput};
 use crate::{accounts, entries, goals, holdings, household};
 use sqlx::PgPool;
 
@@ -23,6 +24,40 @@ pub async fn net_worth_history(
     )
     .bind(workspace_id)
     .fetch_all(db)
+    .await?)
+}
+
+pub async fn update_cashflow(
+    db: &PgPool,
+    workspace_id: &str,
+    input: CashflowPatch,
+) -> Result<Cashflow, AppError> {
+    Ok(sqlx::query_as(
+        "UPDATE workspaces SET income = COALESCE($2, income), expenses = COALESCE($3, expenses)
+         WHERE id = $1 RETURNING income, expenses",
+    )
+    .bind(workspace_id)
+    .bind(input.income)
+    .bind(input.expenses)
+    .fetch_one(db)
+    .await?)
+}
+
+pub async fn save_snapshot(
+    db: &PgPool,
+    workspace_id: &str,
+    input: SnapshotInput,
+) -> Result<NetWorthSnapshot, AppError> {
+    Ok(sqlx::query_as(
+        "INSERT INTO net_worth_snapshots (id, workspace_id, date, value) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (workspace_id, date) DO UPDATE SET value = EXCLUDED.value
+         RETURNING date, value",
+    )
+    .bind(new_id(PREFIX_SNAPSHOT))
+    .bind(workspace_id)
+    .bind(input.date.unwrap_or_else(today))
+    .bind(input.value)
+    .fetch_one(db)
     .await?)
 }
 
