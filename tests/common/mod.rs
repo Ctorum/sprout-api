@@ -7,23 +7,26 @@ use serde_json::Value;
 use sprout_api::settings::Settings;
 use sprout_api::{AppState, app};
 use sqlx::PgPool;
-use std::sync::Arc;
 use tower::ServiceExt;
 
 pub const JWT_SECRET: &str = "test-secret-test-secret-test-secret";
 
 pub fn test_app(db: PgPool) -> Router {
+    test_app_behind(db, 0)
+}
+
+pub fn test_app_behind(db: PgPool, trusted_proxy_hops: u32) -> Router {
     let settings = Settings {
         database_url: String::new(),
         jwt_secret: JWT_SECRET.to_string(),
         port: 0,
         cors_origins: vec!["http://localhost:3000".parse().unwrap()],
         seed_demo: false,
+        login_max_attempts: 5,
+        login_window_seconds: 900,
+        trusted_proxy_hops,
     };
-    app(AppState {
-        db,
-        settings: Arc::new(settings),
-    })
+    app(AppState::new(db, settings))
 }
 
 pub async fn send(

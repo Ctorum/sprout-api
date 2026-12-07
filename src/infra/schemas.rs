@@ -1,6 +1,6 @@
 use axum::Json;
 use axum::extract::{FromRequest, Request};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -56,6 +56,7 @@ pub enum AppError {
     Forbidden(String),
     NotFound,
     Conflict(String),
+    TooManyRequests(u64),
     Internal(String),
 }
 
@@ -78,6 +79,10 @@ impl From<sqlx::Error> for AppError {
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
+        let retry_after = match self {
+            AppError::TooManyRequests(seconds) => Some(seconds),
+            _ => None,
+        };
         let (status, message, detail) = match self {
             AppError::BadRequest(detail) => {
                 (StatusCode::BAD_REQUEST, "Invalid request", Some(detail))
@@ -90,6 +95,11 @@ impl IntoResponse for AppError {
             AppError::Forbidden(detail) => (StatusCode::FORBIDDEN, "Forbidden", Some(detail)),
             AppError::NotFound => (StatusCode::NOT_FOUND, "Not found", None),
             AppError::Conflict(detail) => (StatusCode::CONFLICT, "Conflict", Some(detail)),
+            AppError::TooManyRequests(_) => (
+                StatusCode::TOO_MANY_REQUESTS,
+                "Too many requests",
+                Some("too many login attempts, try again later".to_string()),
+            ),
             AppError::Internal(cause) => {
                 tracing::error!("{cause}");
                 (
@@ -99,14 +109,20 @@ impl IntoResponse for AppError {
                 )
             }
         };
-        ApiResponse::<()> {
+        let mut response = ApiResponse::<()> {
             status,
             success: false,
             message: message.to_string(),
             data: None,
             detail,
         }
-        .into_response()
+        .into_response();
+        if let Some(seconds) = retry_after {
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, seconds.into());
+        }
+        response
     }
 }
 

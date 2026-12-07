@@ -1,5 +1,5 @@
 use crate::AppState;
-use crate::auth::extractors::AuthUser;
+use crate::auth::extractors::{AuthUser, ClientIp};
 use crate::auth::models::User;
 use crate::auth::schemas::{LoginInput, RegisterInput, Session};
 use crate::auth::services;
@@ -32,9 +32,12 @@ async fn register(
 
 async fn login(
     State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
     ValidJson(input): ValidJson<LoginInput>,
 ) -> AppResult<Session> {
+    let attempt = state.logins.attempt(ip, &input.email)?;
     let user = services::authenticate(&state.db, &input.email, input.password).await?;
+    state.logins.succeeded(attempt);
     let token = services::issue_token(&state.settings.jwt_secret, &user.id)?;
     Ok(ApiResponse::ok("Logged in", Session { token, user }))
 }

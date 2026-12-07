@@ -10,9 +10,16 @@ use jsonwebtoken::{
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool};
+use std::num::NonZero;
+use std::sync::LazyLock;
+use std::thread::available_parallelism;
+use tokio::sync::Semaphore;
 use tokio::task::spawn_blocking;
 
 const TOKEN_TTL_SECONDS: u64 = 30 * 24 * 60 * 60;
+
+static HASHING: LazyLock<Semaphore> =
+    LazyLock::new(|| Semaphore::new(available_parallelism().map_or(1, NonZero::get)));
 
 #[derive(Serialize, Deserialize)]
 struct Claims {
@@ -40,19 +47,33 @@ pub fn token_subject(secret: &str, token: &str) -> Option<String> {
         .map(|data| data.claims.sub)
 }
 
-pub async fn hash_password(password: String) -> Result<String, AppError> {
+async fn hashing<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, AppError> {
+    let permit = HASHING
+        .acquire()
+        .await
+        .map_err(|error| AppError::Internal(error.to_string()))?;
     spawn_blocking(move || {
+        let _permit = permit;
+        work()
+    })
+    .await
+    .map_err(|error| AppError::Internal(error.to_string()))
+}
+
+pub async fn hash_password(password: String) -> Result<String, AppError> {
+    hashing(move || {
         Argon2::default()
             .hash_password(password.as_bytes())
             .map(|hash: PasswordHash| hash.to_string())
     })
-    .await
-    .map_err(|error| AppError::Internal(error.to_string()))?
+    .await?
     .map_err(|error| AppError::Internal(error.to_string()))
 }
 
 async fn password_matches(password: String, hash: String) -> Result<bool, AppError> {
-    spawn_blocking(move || {
+    hashing(move || {
         PasswordHash::new(&hash).is_ok_and(|hash| {
             Argon2::default()
                 .verify_password(password.as_bytes(), &hash)
@@ -60,7 +81,6 @@ async fn password_matches(password: String, hash: String) -> Result<bool, AppErr
         })
     })
     .await
-    .map_err(|error| AppError::Internal(error.to_string()))
 }
 
 pub async fn create_user(
@@ -114,12 +134,15 @@ pub async fn create_user(
 
 pub async fn authenticate(db: &PgPool, email: &str, password: String) -> Result<User, AppError> {
     let rejected = || AppError::Unauthorized("wrong email or password".to_string());
-    let (id, name, hash): (String, String, String) =
+    let found: Option<(String, String, String)> =
         sqlx::query_as("SELECT id, name, password_hash FROM users WHERE email = $1")
             .bind(email)
             .fetch_optional(db)
-            .await?
-            .ok_or_else(rejected)?;
+            .await?;
+    let Some((id, name, hash)) = found else {
+        hash_password(password).await?;
+        return Err(rejected());
+    };
     if !password_matches(password, hash).await? {
         return Err(rejected());
     }
