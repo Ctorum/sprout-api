@@ -237,8 +237,16 @@ async fn move_seat(
 pub async fn join(db: &PgPool, user: &User, code: &str) -> Result<(), AppError> {
     let mut tx = db.begin().await?;
     let seat = lock_seat(&mut tx, &user.id).await?;
+    sqlx::query(
+        "SELECT 1 FROM invite_codes WHERE code = $1 OR workspace_id = $2
+         ORDER BY workspace_id FOR UPDATE",
+    )
+    .bind(code)
+    .bind(&seat.current)
+    .execute(&mut *tx)
+    .await?;
     let target: String =
-        sqlx::query_scalar("SELECT workspace_id FROM invite_codes WHERE code = $1 FOR SHARE")
+        sqlx::query_scalar("SELECT workspace_id FROM invite_codes WHERE code = $1")
             .bind(code)
             .fetch_optional(&mut *tx)
             .await?

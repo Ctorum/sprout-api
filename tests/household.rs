@@ -5,6 +5,7 @@ use axum::http::{Method, StatusCode};
 use common::{TestUser, register, send, test_app, workspace_id};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use std::time::Duration;
 
 const MEMBERS: &str = "/scopes/household/members";
 const INVITE: &str = "/scopes/household/invite";
@@ -268,4 +269,48 @@ async fn only_the_owner_invites_and_removes_users(db: PgPool) {
     assert_eq!(join(&app, &bia, &code).await, StatusCode::NOT_FOUND);
     assert_eq!(leave(&app, &bia).await, StatusCode::CONFLICT);
     assert_eq!(members(&app, &caio).await.len(), 2);
+}
+
+#[sqlx::test]
+async fn guests_swapping_households_at_once_do_not_deadlock(db: PgPool) {
+    let app = test_app(db.clone());
+    let ana = register(&app, "a@x.io").await;
+    let bia = register(&app, "b@x.io").await;
+    let cai = register(&app, "c@x.io").await;
+    let dan = register(&app, "d@x.io").await;
+    let ana_code = invite_code(&app, &ana).await;
+    let bia_code = invite_code(&app, &bia).await;
+    assert_eq!(join(&app, &cai, &ana_code).await, StatusCode::OK);
+    assert_eq!(join(&app, &dan, &bia_code).await, StatusCode::OK);
+
+    let mut gate = db.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM invite_codes FOR UPDATE")
+        .execute(&mut *gate)
+        .await
+        .unwrap();
+    let open_gate = async {
+        for _ in 0..500 {
+            let waiting: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM pg_stat_activity
+                 WHERE datname = current_database() AND wait_event_type = 'Lock'",
+            )
+            .fetch_one(&db)
+            .await
+            .unwrap();
+            if waiting == 2 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        gate.commit().await.unwrap();
+    };
+    let (first, second, ()) = tokio::join!(
+        join(&app, &cai, &bia_code),
+        join(&app, &dan, &ana_code),
+        open_gate
+    );
+
+    let mut statuses = [first, second];
+    statuses.sort();
+    assert_eq!(statuses, [StatusCode::OK, StatusCode::NOT_FOUND]);
 }
