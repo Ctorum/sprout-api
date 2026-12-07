@@ -116,6 +116,28 @@ pub trait Validate {
 
 pub struct ValidJson<T>(pub T);
 
+pub const MAX_MONEY: i64 = 999_999_999_999;
+const MAX_NAME_CHARS: usize = 120;
+
+pub fn clean_name(name: &mut String) -> Result<(), AppError> {
+    *name = name.trim().to_string();
+    if name.is_empty() || name.contains('\0') || name.chars().count() > MAX_NAME_CHARS {
+        return Err(AppError::BadRequest(format!(
+            "name must have 1 to {MAX_NAME_CHARS} characters"
+        )));
+    }
+    Ok(())
+}
+
+pub fn check_money(field: &str, value: i64, min: i64) -> Result<(), AppError> {
+    if !(min..=MAX_MONEY).contains(&value) {
+        return Err(AppError::BadRequest(format!(
+            "{field} must be between {min} and {MAX_MONEY}"
+        )));
+    }
+    Ok(())
+}
+
 impl<S, T> FromRequest<S> for ValidJson<T>
 where
     S: Send + Sync,

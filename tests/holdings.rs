@@ -135,3 +135,24 @@ async fn other_users_and_scopes_cannot_reach_an_item(db: PgPool) {
     let (status, _) = send(&app, Method::GET, base, None, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
+
+#[sqlx::test]
+async fn oversized_input_is_rejected(db: sqlx::PgPool) {
+    let app = common::test_app(db);
+    let user = common::register(&app, "limits@example.com").await;
+    for body in [
+        serde_json::json!({"name": "x".repeat(121), "value": 1, "change": 0}),
+        serde_json::json!({"name": "ok", "value": 1_000_000_000_000_i64, "change": 0}),
+        serde_json::json!({"name": "ok", "value": 1, "change": 1e308}),
+    ] {
+        let (status, _) = common::send(
+            &app,
+            axum::http::Method::POST,
+            "/scopes/personal/holdings",
+            Some(&user.token),
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, axum::http::StatusCode::BAD_REQUEST);
+    }
+}

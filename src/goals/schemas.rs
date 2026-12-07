@@ -1,9 +1,7 @@
 use crate::infra::models::month_index;
-use crate::infra::schemas::{AppError, Validate};
+use crate::infra::schemas::{AppError, Validate, check_money, clean_name};
 use serde::Deserialize;
 use std::collections::BTreeMap;
-
-const MAX_MONEY: i64 = 1_000_000_000_000_000;
 
 #[derive(Deserialize)]
 pub struct CreateGoalInput {
@@ -16,8 +14,8 @@ pub struct CreateGoalInput {
 
 impl Validate for CreateGoalInput {
     fn validate(&mut self) -> Result<(), AppError> {
-        check_name(&mut self.name)?;
-        check_money("target", self.target)?;
+        clean_name(&mut self.name)?;
+        check_money("target", self.target, 1)?;
         check_months(self.months)?;
         check_month("start", &self.start)?;
         self.split.as_ref().map_or(Ok(()), check_split)
@@ -35,9 +33,9 @@ pub struct UpdateGoalInput {
 
 impl Validate for UpdateGoalInput {
     fn validate(&mut self) -> Result<(), AppError> {
-        self.name.as_mut().map_or(Ok(()), check_name)?;
+        self.name.as_mut().map_or(Ok(()), clean_name)?;
         self.target
-            .map_or(Ok(()), |target| check_money("target", target))?;
+            .map_or(Ok(()), |target| check_money("target", target, 1))?;
         self.months.map_or(Ok(()), check_months)?;
         self.start
             .as_ref()
@@ -54,7 +52,7 @@ pub struct ContributionInput {
 
 impl Validate for ContributionInput {
     fn validate(&mut self) -> Result<(), AppError> {
-        check_money("amount", self.amount)?;
+        check_money("amount", self.amount, 1)?;
         self.month
             .as_ref()
             .map_or(Ok(()), |month| check_month("month", month))
@@ -63,21 +61,6 @@ impl Validate for ContributionInput {
 
 fn invalid(detail: impl Into<String>) -> Result<(), AppError> {
     Err(AppError::BadRequest(detail.into()))
-}
-
-fn check_name(name: &mut String) -> Result<(), AppError> {
-    *name = name.trim().to_string();
-    if name.is_empty() {
-        return invalid("name must not be empty");
-    }
-    Ok(())
-}
-
-fn check_money(field: &str, value: i64) -> Result<(), AppError> {
-    if !(1..=MAX_MONEY).contains(&value) {
-        return invalid(format!("{field} must be between 1 and {MAX_MONEY}"));
-    }
-    Ok(())
 }
 
 fn check_months(months: i32) -> Result<(), AppError> {

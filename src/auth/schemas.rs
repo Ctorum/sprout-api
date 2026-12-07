@@ -1,5 +1,5 @@
 use crate::auth::models::User;
-use crate::infra::schemas::{AppError, Validate};
+use crate::infra::schemas::{AppError, Validate, clean_name};
 use serde::{Deserialize, Serialize};
 
 const MIN_PASSWORD_LEN: usize = 8;
@@ -13,12 +13,9 @@ pub struct RegisterInput {
 
 impl Validate for RegisterInput {
     fn validate(&mut self) -> Result<(), AppError> {
-        self.name = self.name.trim().to_string();
+        clean_name(&mut self.name)?;
         self.email = normalize_email(&self.email);
         let invalid = |detail: &str| Err(AppError::BadRequest(detail.to_string()));
-        if self.name.is_empty() {
-            return invalid("name must not be empty");
-        }
         let well_formed = self
             .email
             .split_once('@')
