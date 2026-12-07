@@ -63,7 +63,10 @@ async fn members_crud_validation_and_isolation(db: PgPool) {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         body["data"],
-        json!({"id": id, "name": "Kid", "income": 20, "expenses": 4, "surplus": 16, "put": 0})
+        json!({
+            "id": id, "name": "Kid", "income": 20, "expenses": 4, "surplus": 16, "put": 0,
+            "linked": false, "isYou": false
+        })
     );
 
     for bad in [
@@ -173,8 +176,19 @@ async fn join_grants_household_only_and_leave_revokes_it(db: PgPool) {
 
     assert_eq!(join(&app, &bia, &code).await, StatusCode::OK);
     assert_eq!(join(&app, &bia, &code).await, StatusCode::CONFLICT);
-    assert_eq!(members(&app, &bia).await, members(&app, &ana).await);
-    assert_eq!(members(&app, &ana).await.len(), 3);
+    let seen_by_bia = members(&app, &bia).await;
+    let seen_by_ana = members(&app, &ana).await;
+    assert_eq!(seen_by_ana.len(), 3);
+    for (index, linked, ana_is_it, bia_is_it) in [
+        (0, true, true, false),
+        (1, false, false, false),
+        (2, true, false, true),
+    ] {
+        assert_eq!(seen_by_bia[index]["id"], seen_by_ana[index]["id"]);
+        assert_eq!(seen_by_ana[index]["linked"], json!(linked));
+        assert_eq!(seen_by_ana[index]["isYou"], json!(ana_is_it));
+        assert_eq!(seen_by_bia[index]["isYou"], json!(bia_is_it));
+    }
     let (_, body) = call(&app, &bia, Method::GET, "/scopes/personal", None).await;
     assert_eq!(body["data"]["accounts"], json!([]));
 
@@ -219,4 +233,39 @@ async fn switching_households_leaves_the_previous_one(db: PgPool) {
             .unwrap();
     assert_eq!(linked, 0);
     assert_ne!(invite_code(&app, &ana).await, first);
+}
+
+#[sqlx::test]
+async fn only_the_owner_invites_and_removes_users(db: PgPool) {
+    let app = test_app(db);
+    let ana = register(&app, "a@x.io").await;
+    let bia = register(&app, "b@x.io").await;
+    let caio = register(&app, "c@x.io").await;
+    let code = invite_code(&app, &ana).await;
+    assert_eq!(join(&app, &bia, &code).await, StatusCode::OK);
+    assert_eq!(join(&app, &caio, &code).await, StatusCode::OK);
+
+    let (status, _) = call(&app, &bia, Method::GET, INVITE, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let listed = members(&app, &ana).await;
+    let uri = |index: usize| format!("{MEMBERS}/{}", listed[index]["id"].as_str().unwrap());
+    for (user, index, expected) in [
+        (&bia, 0, StatusCode::CONFLICT),
+        (&bia, 1, StatusCode::CONFLICT),
+        (&bia, 2, StatusCode::FORBIDDEN),
+        (&ana, 0, StatusCode::CONFLICT),
+        (&ana, 1, StatusCode::OK),
+    ] {
+        let (status, body) = call(&app, user, Method::DELETE, &uri(index), None).await;
+        assert_eq!(status, expected, "{index} {body}");
+    }
+
+    assert_eq!(members(&app, &ana).await.len(), 2);
+    let own = members(&app, &bia).await;
+    assert_eq!(own.len(), 1);
+    assert_eq!(own[0]["isYou"], json!(true));
+    assert_eq!(join(&app, &bia, &code).await, StatusCode::NOT_FOUND);
+    assert_eq!(leave(&app, &bia).await, StatusCode::CONFLICT);
+    assert_eq!(members(&app, &caio).await.len(), 2);
 }

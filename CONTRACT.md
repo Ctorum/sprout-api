@@ -54,8 +54,9 @@ Source of truth for sprout-api and sprout-web. It supersedes `TODO.md` where the
 - `/accounts`: GET, POST `{name,kind,balance}`; `/accounts/{id}`: PATCH, DELETE.
 - `PATCH /cashflow {income?>=0,expenses?>=0}` -> `{income,expenses}`.
 - `GET /networth` -> `[{date,value}]`; `POST /networth/snapshots {value,date?}` (default today, upsert per date).
-- `/members` (household only, other scopes 404): GET, POST `{name,income>=0,expenses>=0}`; `/members/{id}`: PATCH, DELETE. Deleting a member removes them from goal splits (a split left not summing to 100 is cleared). A member linked to a user account cannot be deleted (409).
-- Household sharing: `GET /scopes/household/invite` -> `{code}`; `POST /scopes/household/join {code}` -> user's household scope now points to the inviter's workspace and they get a member row (bad code 404, already there 409); `POST /scopes/household/leave` -> back to own workspace (409 if already on own). Own data is kept while away.
+- `/members` (household only, other scopes 404): GET, POST `{name,income>=0,expenses>=0}`; `/members/{id}`: PATCH, DELETE. Deleting a member removes them from goal splits (a split left not summing to 100 is cleared). The workspace owner can delete a member linked to another user (403 for anyone else): that user's household goes back to their own workspace, the member row is deleted and the invite code is rotated. The owner's row and your own row cannot be deleted (409).
+  - The `/members` responses add `linked` (has a user account) and `isYou` to Member. `ScopeData.members` does not carry them.
+- Household sharing: `GET /scopes/household/invite` -> `{code}`, workspace owner only (403 otherwise, which is how a client learns it is not the owner); `POST /scopes/household/join {code}` -> user's household scope now points to the inviter's workspace and they get a member row (bad code 404, already there 409); `POST /scopes/household/leave` -> back to own workspace (409 if already on own). Own data is kept while away. Leaving keeps the member row, unlinked, and rotates the invite code; joining another household while a guest leaves the first the same way.
 
 ## Planning
 - `GET /scopes/{scope}/plan` -> `{surplus,needed,gap,goals:[{id,name,needed,funded,monthsSlip}]}`
