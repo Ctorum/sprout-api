@@ -1,4 +1,5 @@
 use sprout_api::infra::database;
+use sprout_api::seed::seed_demo;
 use sprout_api::settings::Settings;
 use sprout_api::{AppState, app};
 use std::error::Error;
@@ -17,6 +18,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .init();
 
     let db = database::connect(&settings.database_url).await?;
+    if settings.seed_demo {
+        seed_demo(&db)
+            .await
+            .map_err(|error| format!("seed failed: {error:?}"))?;
+    }
     let listener = TcpListener::bind(("0.0.0.0", settings.port)).await?;
     tracing::info!("listening on {}", listener.local_addr()?);
 
