@@ -15,6 +15,7 @@ impl Validate for RegisterInput {
     fn validate(&mut self) -> Result<(), AppError> {
         clean_name(&mut self.name)?;
         self.email = normalize_email(&self.email);
+        check_no_nul(&self.email)?;
         let invalid = |detail: &str| Err(AppError::BadRequest(detail.to_string()));
         let well_formed = self
             .email
@@ -39,8 +40,15 @@ pub struct LoginInput {
 impl Validate for LoginInput {
     fn validate(&mut self) -> Result<(), AppError> {
         self.email = normalize_email(&self.email);
-        Ok(())
+        check_no_nul(&self.email)
     }
+}
+
+fn check_no_nul(email: &str) -> Result<(), AppError> {
+    if email.contains('\0') {
+        return Err(AppError::BadRequest("email is not valid".to_string()));
+    }
+    Ok(())
 }
 
 fn normalize_email(email: &str) -> String {

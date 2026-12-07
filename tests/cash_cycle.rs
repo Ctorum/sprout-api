@@ -57,6 +57,9 @@ async fn cash_cycle_is_set_together_then_patched(db: PgPool) {
         let uri = format!("/scopes/{scope}/cash-cycle");
         let (status, _) = send(&app, Method::PATCH, &uri, token, Some(input)).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
+        let input = json!({"receivableDays": 999});
+        let (status, _) = send(&app, Method::PATCH, &uri, token, Some(input)).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
     }
 }
 

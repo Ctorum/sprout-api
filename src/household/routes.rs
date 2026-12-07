@@ -3,7 +3,7 @@ use crate::auth::extractors::Workspace;
 use crate::household::models::{Invite, MemberView};
 use crate::household::schemas::{JoinInput, MemberInput, MemberPatch};
 use crate::household::services;
-use crate::infra::schemas::{ApiResponse, AppResult, ValidJson};
+use crate::infra::schemas::{ApiResponse, AppError, AppResult, ValidJson};
 use axum::Router;
 use axum::extract::{Path, State};
 use axum::routing::{get, patch, post};
@@ -26,9 +26,10 @@ async fn list(State(state): State<AppState>, workspace: Workspace) -> AppResult<
 async fn create(
     State(state): State<AppState>,
     workspace: Workspace,
-    ValidJson(input): ValidJson<MemberInput>,
+    body: Result<ValidJson<MemberInput>, AppError>,
 ) -> AppResult<MemberView> {
     workspace.require_household()?;
+    let ValidJson(input) = body?;
     let member =
         services::create_member(&state.db, &workspace.id, &workspace.user.id, input).await?;
     Ok(ApiResponse::created("Member created", member))
@@ -38,9 +39,10 @@ async fn update(
     State(state): State<AppState>,
     workspace: Workspace,
     Path((_, id)): Path<(String, String)>,
-    ValidJson(input): ValidJson<MemberPatch>,
+    body: Result<ValidJson<MemberPatch>, AppError>,
 ) -> AppResult<MemberView> {
     workspace.require_household()?;
+    let ValidJson(input) = body?;
     let member =
         services::update_member(&state.db, &workspace.id, &workspace.user.id, &id, input).await?;
     Ok(ApiResponse::ok("Member updated", member))
@@ -65,9 +67,10 @@ async fn invite(State(state): State<AppState>, workspace: Workspace) -> AppResul
 async fn join(
     State(state): State<AppState>,
     workspace: Workspace,
-    ValidJson(input): ValidJson<JoinInput>,
+    body: Result<ValidJson<JoinInput>, AppError>,
 ) -> AppResult<()> {
     workspace.require_household()?;
+    let ValidJson(input) = body?;
     services::join(&state.db, &workspace.user, &input.code).await?;
     Ok(ApiResponse::message("Joined household"))
 }

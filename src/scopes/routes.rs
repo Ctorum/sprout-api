@@ -1,6 +1,6 @@
 use crate::AppState;
 use crate::auth::extractors::{AuthUser, Workspace};
-use crate::infra::schemas::{ApiResponse, AppResult, ValidJson};
+use crate::infra::schemas::{ApiResponse, AppError, AppResult, ValidJson};
 use crate::scopes::enums::Scope;
 use crate::scopes::models::{CashCycle, Cashflow, NetWorthSnapshot};
 use crate::scopes::schemas::{
@@ -43,9 +43,10 @@ async fn update_cashflow(
 async fn update_cash_cycle(
     State(state): State<AppState>,
     workspace: Workspace,
-    ValidJson(input): ValidJson<CashCyclePatch>,
+    body: Result<ValidJson<CashCyclePatch>, AppError>,
 ) -> AppResult<CashCycle> {
     workspace.require_company()?;
+    let ValidJson(input) = body?;
     let cycle = services::update_cash_cycle(&state.db, &workspace.id, input).await?;
     Ok(ApiResponse::ok("Cash cycle updated", cycle))
 }

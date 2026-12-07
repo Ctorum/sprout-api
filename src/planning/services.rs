@@ -56,7 +56,7 @@ pub fn flow(today: NaiveDate, unsettled: &[Entry]) -> Vec<FlowWindow> {
         out: 0,
     });
     for entry in unsettled {
-        let due_in = i64::from(entry.in_days);
+        let due_in = (entry.due_date - today).num_days();
         let Some(index) = WINDOWS.iter().position(|&(_, to)| due_in <= to as i64) else {
             continue;
         };
@@ -69,4 +69,26 @@ pub fn flow(today: NaiveDate, unsettled: &[Entry]) -> Vec<FlowWindow> {
         *total = total.saturating_add(entry.amount);
     }
     windows.into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flow_windows_and_entries_share_one_date() {
+        let today = NaiveDate::from_ymd_opt(2026, 3, 10).unwrap();
+        let entry = Entry {
+            id: String::new(),
+            name: String::new(),
+            amount: 5,
+            kind: EntryKind::Debt,
+            due_date: today + Days::new(7),
+            in_days: 8,
+            confirmed: false,
+            settled: false,
+        };
+        let windows = flow(today, &[entry]);
+        assert_eq!((windows[0].out, windows[1].out), (5, 0));
+    }
 }
