@@ -1,0 +1,54 @@
+# sprout-api
+
+HTTP API for sprout-web. Rust, Axum 0.8, PostgreSQL. The behaviour is specified in [CONTRACT.md](CONTRACT.md).
+
+## Run
+
+```sh
+cp .env.example .env
+openssl rand -hex 32
+cargo run
+```
+
+Put the generated value in `JWT_SECRET`. The database must exist; migrations are applied at boot.
+
+## Environment
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DATABASE_URL` | required | PostgreSQL connection URL |
+| `JWT_SECRET` | required | at least 32 characters, otherwise the API refuses to boot |
+| `PORT` | `8080` | listen port |
+| `CORS_ORIGIN` | `http://localhost:3000` | comma separated allowed origins |
+| `SEED_DEMO` | `false` | `true` creates the demo account |
+
+## Test
+
+```sh
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/sprout cargo test
+cargo clippy --all-targets -- -D warnings
+```
+
+Each `#[sqlx::test]` creates its own temporary database, so the role needs `CREATEDB`.
+
+## Layout
+
+```
+migrations/        full schema, embedded in the binary
+src/main.rs        boot
+src/routes.rs      AppState, app(), /health, CORS
+src/settings.rs    environment
+src/infra/         pool, ids and months, response envelope, AppError, ValidJson
+src/auth/          Workspace extractor
+src/scopes/        /scopes and the ScopeData aggregate, cashflow and net worth reads
+src/goals/         goals and progress
+src/entries/       entries
+src/holdings/      holdings
+src/accounts/      accounts
+src/household/     members
+src/planning/      plan and flow
+```
+
+A domain holds `models.rs`, `enums.rs`, `schemas.rs` (inputs implementing `Validate`), `services.rs` (queries) and `routes.rs` (handlers and router).
+
+Project convention: no comments in source code.
