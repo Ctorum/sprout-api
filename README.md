@@ -26,6 +26,10 @@ Put the generated value in `JWT_SECRET`. The database must exist; migrations are
 
 `POST /auth/register` and `POST /auth/login` return a JWT valid for 30 days. Send it as `Authorization: Bearer <token>`. Handlers under `/scopes/{scope}` take the `Workspace` extractor and filter every query by `workspace.id`.
 
+## Cash cycle
+
+Company scope only. `PATCH /scopes/company/cash-cycle` records in how many days customers pay the company (`receivableDays`) and in how many days it pays suppliers (`payableDays`). `GET /scopes/company` then returns `cashCycle` with the gap in days and an estimate of the cash needed to cover it, based on monthly expenses. Formulas are in [CONTRACT.md](CONTRACT.md).
+
 ## Test
 
 ```sh
@@ -38,13 +42,13 @@ Each `#[sqlx::test]` creates its own temporary database, so the role needs `CREA
 ## Layout
 
 ```
-migrations/        full schema, embedded in the binary
+migrations/        schema, embedded in the binary
 src/main.rs        boot
 src/routes.rs      AppState, app(), /health, CORS
 src/settings.rs    environment
 src/infra/         pool, ids and months, response envelope, AppError, ValidJson
 src/auth/          register, login, me, AuthUser and Workspace extractors
-src/scopes/        /scopes and the ScopeData aggregate, cashflow and net worth reads
+src/scopes/        /scopes and the ScopeData aggregate, cashflow, cash cycle and net worth
 src/goals/         goals and progress
 src/entries/       entries
 src/holdings/      holdings

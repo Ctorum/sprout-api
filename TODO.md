@@ -19,7 +19,9 @@ Rust/Axum) e **aceite** (como saber que está pronto).
 - Datas de mês: string `YYYY-MM` (ex.: `2025-11`), como o frontend serializa hoje.
 - Tipos a espelhar de `data.ts`: `ScopeData`, `Goal` (`split` é opcional),
   `Entry` (`kind: debt | credit | invest`, `confirmed` opcional), `Holding`,
-  `Member` (opcional), `CashCycle` (opcional).
+  `Member` (opcional), `CashCycle` (opcional, só company: `receivableDays` e
+  `payableDays`, em quantos dias a empresa recebe dos clientes e paga os
+  fornecedores, 0..365 e definidos juntos).
 
 ---
 
@@ -157,7 +159,13 @@ Mesmo padrão do goals para os lançamentos futuros (credits, debts, invests), c
 - **Aceite:** snapshot criado aparece no fim da série de `netWorth.history`; leitura retorna os mesmos números do mock.
 
 ### [ ] 2.6 Members e cashCycle (household/company)
-`GET/PATCH /scopes/{scope}/members`, `PATCH /scopes/{scope}/cash-cycle`.
+`GET/PATCH /scopes/{scope}/members`, `PATCH /scopes/company/cash-cycle`.
+
+O ciclo de caixa é só da company (outros escopos → 404): a empresa informa
+`receivableDays` e `payableDays` (0..365). Na primeira vez os dois são
+obrigatórios; depois, campo ausente não muda. `GET /scopes/company` devolve
+`cashCycle` (ausente até configurar) com `gapDays = receivableDays - payableDays`
+e `cashNeeded = ceil(max(gapDays, 0) * despesas mensais / 30)`.
 
 - **Conceitos:** dados que existem só em parte dos scopes; evite herança — está aprendendo composição.
 - **Aceite:** personal não tem members; PATCH em household muda income/expenses e o surplus do `/plan` reflete.

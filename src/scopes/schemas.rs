@@ -6,7 +6,7 @@ use crate::household::models::Member;
 use crate::infra::models::today;
 use crate::infra::schemas::{AppError, MAX_MONEY, Validate, check_money};
 use crate::scopes::enums::Scope;
-use crate::scopes::models::NetWorthSnapshot;
+use crate::scopes::models::{CashCycle, NetWorthSnapshot};
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +28,31 @@ pub struct ScopeData {
     pub accounts: Vec<Account>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub members: Option<Vec<Member>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cash_cycle: Option<CashCycle>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CashCyclePatch {
+    pub receivable_days: Option<i32>,
+    pub payable_days: Option<i32>,
+}
+
+impl Validate for CashCyclePatch {
+    fn validate(&mut self) -> Result<(), AppError> {
+        for (field, value) in [
+            ("receivableDays", self.receivable_days),
+            ("payableDays", self.payable_days),
+        ] {
+            if value.is_some_and(|days| !(0..=365).contains(&days)) {
+                return Err(AppError::BadRequest(format!(
+                    "{field} must be between 0 and 365"
+                )));
+            }
+        }
+        Ok(())
+    }
 }
 
 #[derive(Deserialize)]
